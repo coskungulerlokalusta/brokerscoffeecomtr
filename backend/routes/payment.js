@@ -27,7 +27,7 @@ router.post('/preview-discount', customerAuth.attachCustomerIfPresent, async (re
 
 // Sipariş oluştur + Paynet ödemesi başlat (güvenli checkout token akışı)
 router.post('/init', requireOrderingOpen, customerAuth.attachCustomerIfPresent, async (req, res) => {
-  const { items, customerName, phone, deliveryType, address, orderIntensity, orderExtraShot, orderNote, useMonthlyTier } = req.body;
+  const { items, customerName, phone, deliveryType, address, addressDetail, orderIntensity, orderExtraShot, orderNote, useMonthlyTier } = req.body;
 
   if (!items || !items.length || !customerName || !phone || !deliveryType) {
     return res.status(400).json({ error: 'Eksik sipariş bilgisi' });
@@ -51,7 +51,7 @@ router.post('/init', requireOrderingOpen, customerAuth.attachCustomerIfPresent, 
   const deliveryFee = settings.calculateDeliveryFee(itemsTotal, deliveryType, currentSettings);
   const total = Math.round((itemsTotal + extraShotSurcharge + deliveryFee) * 100) / 100;
 
-  const order = await orderStore.createOrder({ items, customerName, phone, deliveryType, address, total, orderIntensity, orderExtraShot, orderNote });
+  const order = await orderStore.createOrder({ items, customerName, phone, deliveryType, address, addressDetail, total, orderIntensity, orderExtraShot, orderNote });
   order.customerId = customerId;
   if (deliveryFee > 0) order.deliveryFee = deliveryFee;
   if (discountAmount > 0) {
@@ -128,7 +128,7 @@ router.post('/callback', async (req, res) => {
 
 // Sipariş oluştur + Multinet 3D ödeme başlat
 router.post('/multinet/init', requireOrderingOpen, customerAuth.attachCustomerIfPresent, async (req, res) => {
-  const { items, customerName, phone, deliveryType, address, orderIntensity, orderExtraShot, orderNote, useMonthlyTier } = req.body;
+  const { items, customerName, phone, deliveryType, address, addressDetail, orderIntensity, orderExtraShot, orderNote, useMonthlyTier } = req.body;
 
   if (!items || !items.length || !customerName || !phone || !deliveryType) {
     return res.status(400).json({ error: 'Eksik sipariş bilgisi' });
@@ -147,7 +147,7 @@ router.post('/multinet/init', requireOrderingOpen, customerAuth.attachCustomerIf
   const deliveryFee = settings.calculateDeliveryFee(itemsTotal, deliveryType, currentSettings);
   const total = Math.round((itemsTotal + extraShotSurcharge + deliveryFee) * 100) / 100;
 
-  const order = await orderStore.createOrder({ items, customerName, phone, deliveryType, address, total, orderIntensity, orderExtraShot, orderNote, paymentMethod: 'multinet' });
+  const order = await orderStore.createOrder({ items, customerName, phone, deliveryType, address, addressDetail, total, orderIntensity, orderExtraShot, orderNote, paymentMethod: 'multinet' });
   order.customerId = customerId;
   if (deliveryFee > 0) order.deliveryFee = deliveryFee;
   if (discountAmount > 0) {
@@ -224,7 +224,7 @@ router.get('/multinet/callback', async (req, res) => {
 // Pluxee ödemesi — 3D yönlendirmesi yok, müşteri telefon + Pluxee uygulamasından aldığı
 // OTP kodunu doğrudan sitede girer, ödeme senkron olarak burada tamamlanır.
 router.post('/pluxee/init', requireOrderingOpen, customerAuth.attachCustomerIfPresent, async (req, res) => {
-  const { items, customerName, phone, deliveryType, address, orderIntensity, orderExtraShot, orderNote, useMonthlyTier, pluxeeGsm, pluxeeOtp } = req.body;
+  const { items, customerName, phone, deliveryType, address, addressDetail, orderIntensity, orderExtraShot, orderNote, useMonthlyTier, pluxeeGsm, pluxeeOtp } = req.body;
 
   if (!items || !items.length || !customerName || !phone || !deliveryType) {
     return res.status(400).json({ error: 'Eksik sipariş bilgisi' });
@@ -246,7 +246,7 @@ router.post('/pluxee/init', requireOrderingOpen, customerAuth.attachCustomerIfPr
   const deliveryFee = settings.calculateDeliveryFee(itemsTotal, deliveryType, currentSettings);
   const total = Math.round((itemsTotal + extraShotSurcharge + deliveryFee) * 100) / 100;
 
-  const order = await orderStore.createOrder({ items, customerName, phone, deliveryType, address, total, orderIntensity, orderExtraShot, orderNote, paymentMethod: 'pluxee' });
+  const order = await orderStore.createOrder({ items, customerName, phone, deliveryType, address, addressDetail, total, orderIntensity, orderExtraShot, orderNote, paymentMethod: 'pluxee' });
   order.customerId = customerId;
   if (deliveryFee > 0) order.deliveryFee = deliveryFee;
   if (discountAmount > 0) {

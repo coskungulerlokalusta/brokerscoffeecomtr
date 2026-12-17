@@ -608,7 +608,28 @@ function formatDate(iso) {
   return d.toLocaleString('tr-TR');
 }
 
+const escHtml = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Kurye firmasının panelindeki alanlar, aynı sırayla: tek tıkla kopyalanıp oraya girilir
+function courierFields(o) {
+  const d = o.addressDetail || {};
+  const nameParts = String(o.customerName || '').trim().split(/\s+/);
+  const soyad = nameParts.length > 1 ? nameParts.pop() : '';
+  let tel = String(o.phone || '').replace(/\D/g, '');
+  if (tel.startsWith('90') && tel.length === 12) tel = tel.slice(2);
+  if (tel.length === 10) tel = '0' + tel;
+  const notes = [d.tarif, o.orderNote].filter(Boolean).join(' — ');
+  const tahsilat = o.paymentMethod === 'store' ? `Kapıda tahsil: ₺${Number(o.total).toFixed(2)}` : 'Online ödendi (tahsilat yok)';
+  return [
+    ['Alıcı Adı', nameParts.join(' ')], ['Alıcı Soyadı', soyad], ['Telefon', tel],
+    ['İl', d.il || 'İstanbul'], ['İlçe', d.ilce], ['Mahalle', d.mahalle], ['Cadde/Sokak', d.sokak],
+    ['Bina No', d.binaNo], ['Kat', d.kat], ['Daire', d.daire], ['Sipariş Notu', notes], ['Tahsilat', tahsilat],
+  ];
+}
+let ordersById = {};
+
 function renderOrders(orders) {
+  ordersById = Object.fromEntries(orders.map(o => [o.id, o]));
   const list = document.getElementById('orders-list');
   if (!orders.length) {
     list.innerHTML = '<p class="text-[#827472]">Henüz sipariş yok.</p>';
@@ -638,6 +659,16 @@ function renderOrders(orders) {
           <span class="status-badge ${statusInfo.color}">${statusInfo.label}</span>
         </div>
         <p class="text-sm text-[#504442] mb-3">${itemsText}</p>
+        ${o.deliveryType === 'kurye' && o.addressDetail ? `
+        <div class="bg-[#f5f3ef] rounded p-3 mb-3 text-xs text-[#504442]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-semibold text-[#0d1b3d]">🚴 Kurye bilgileri</span>
+            <button data-id="${o.id}" class="copy-courier-btn text-xs font-semibold bg-[#0d1b3d] text-white rounded px-3 py-1">📋 Kopyala</button>
+          </div>
+          <div class="grid grid-cols-2 gap-x-4 gap-y-1">
+            ${courierFields(o).filter(([, v]) => v).map(([k, v]) => `<div><span class="text-[#827472]">${k}:</span> <span class="font-semibold">${escHtml(v)}</span></div>`).join('')}
+          </div>
+        </div>` : ''}
         ${o.staffDiscountBreakdown && o.staffDiscountBreakdown.length ? `<p class="text-xs text-emerald-600 font-semibold mb-2">İndirim uygulandı (${o.staffDiscountBreakdown.map(d => d.group === 'aylik' ? 'aylık harcama' : (d.percent !== null ? '%' + d.percent : 'özel fiyat')).join(', ')}) — indirim öncesi ₺${o.subtotalBeforeDiscount.toFixed(0)}</p>` : ''}
         <div class="flex items-center justify-between">
           <p class="font-bold text-[#0d1b3d]">₺${o.total.toFixed(2)}</p>
@@ -658,6 +689,21 @@ function renderOrders(orders) {
         body: JSON.stringify({ orderStatus: btn.dataset.status }),
       });
       loadOrders();
+    });
+  });
+
+  document.querySelectorAll('.copy-courier-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const o = ordersById[btn.dataset.id];
+      if (!o) return;
+      const text = courierFields(o).map(([k, v]) => `${k}: ${v || '-'}`).join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = '✓ Kopyalandı';
+      } catch (e) {
+        window.prompt('Kopyalamak için seçin:', text);
+      }
+      setTimeout(() => { btn.textContent = '📋 Kopyala'; }, 1500);
     });
   });
 }
