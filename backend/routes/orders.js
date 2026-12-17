@@ -6,6 +6,7 @@ const settings = require('../utils/settings');
 const orderNotify = require('../utils/orderNotify');
 const monthlyTiers = require('../utils/monthlyTiers');
 const { calculateDiscount } = require('../utils/discountCalc');
+const productStore = require('../utils/productStore');
 const { requireOrderingOpen } = require('../utils/appConfig');
 
 // Yeni sipariş oluştur — "Mağazada Öde" akışı için (kart bilgisi gerekmez, ödeme alınmış gibi hazırlanır)
@@ -16,6 +17,8 @@ router.post('/', requireOrderingOpen, customerAuth.attachCustomerIfPresent, asyn
   }
 
   const isStaff = !!(req.customer && req.customer.isStaff);
+  const unavailable = await productStore.unavailableItems(items, isStaff);
+  if (unavailable.length) return res.status(400).json({ error: productStore.unavailableMessage(unavailable) });
   const customerId = req.customer ? req.customer.id : null;
   const { total: itemsTotal, discountAmount, discountBreakdown, subtotal, appliedTier } = await calculateDiscount(
     items, isStaff, { customerId, useMonthlyTier }

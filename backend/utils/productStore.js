@@ -100,4 +100,25 @@ async function reorderCategory(orderedIds) {
   return result;
 }
 
-module.exports = { normalizeSizes, loadProducts, saveProducts, createProduct, updateProduct, deleteProduct, reorderCategory };
+// Ürün bu kitleden (müşteri/personel) gizli mi — tükenen ürün yönetimden gizlenince menüden kalktığı gibi
+// doğrudan linkten ve eski sepetlerden de sipariş edilemesin diye her yerde aynı kural kullanılır.
+function isHiddenFor(product, isStaff) {
+  return !!(product.hiddenFor && product.hiddenFor[isStaff ? 'staff' : 'customer']);
+}
+
+// Sepetteki satışta olmayan (gizlenmiş ya da silinmiş) ürünlerin adlarını döner; boşsa hepsi satışta.
+async function unavailableItems(items, isStaff) {
+  const products = await loadProducts();
+  const names = [];
+  for (const item of items) {
+    const product = products.find((p) => p.id === item.productId);
+    if (!product || isHiddenFor(product, isStaff)) names.push(item.name || (product && product.name) || 'Bir ürün');
+  }
+  return [...new Set(names)];
+}
+
+function unavailableMessage(names) {
+  return `${names.join(', ')} şu an satışta değil. Lütfen sepetinden çıkarıp tekrar dene.`;
+}
+
+module.exports = { normalizeSizes, loadProducts, saveProducts, createProduct, updateProduct, deleteProduct, reorderCategory, isHiddenFor, unavailableItems, unavailableMessage };

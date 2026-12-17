@@ -10,6 +10,7 @@ const multinet = require('../utils/multinet');
 const pluxee = require('../utils/pluxee');
 const crypto = require('crypto');
 const { calculateDiscount } = require('../utils/discountCalc');
+const productStore = require('../utils/productStore');
 const { requireOrderingOpen } = require('../utils/appConfig');
 
 const SITE_DOMAIN = process.env.SITE_DOMAIN || 'brokerscoffee.com.tr';
@@ -37,6 +38,8 @@ router.post('/init', requireOrderingOpen, customerAuth.attachCustomerIfPresent, 
     return res.status(400).json({ error: 'Ödeme sistemi henüz yapılandırılmadı.' });
   }
 
+  const unavailable = await productStore.unavailableItems(items, !!(req.customer && req.customer.isStaff));
+  if (unavailable.length) return res.status(400).json({ error: productStore.unavailableMessage(unavailable) });
   const customerId = req.customer ? req.customer.id : null;
   const { subtotal, discountAmount, discountBreakdown, total: itemsTotal, appliedTier } = await calculateDiscount(
     items,
@@ -131,6 +134,8 @@ router.post('/multinet/init', requireOrderingOpen, customerAuth.attachCustomerIf
     return res.status(400).json({ error: 'Eksik sipariş bilgisi' });
   }
 
+  const unavailable = await productStore.unavailableItems(items, !!(req.customer && req.customer.isStaff));
+  if (unavailable.length) return res.status(400).json({ error: productStore.unavailableMessage(unavailable) });
   const customerId = req.customer ? req.customer.id : null;
   const { subtotal, discountAmount, discountBreakdown, total: itemsTotal, appliedTier } = await calculateDiscount(
     items,
@@ -228,6 +233,8 @@ router.post('/pluxee/init', requireOrderingOpen, customerAuth.attachCustomerIfPr
     return res.status(400).json({ error: 'Pluxee telefon numarası ve kodu gerekli' });
   }
 
+  const unavailable = await productStore.unavailableItems(items, !!(req.customer && req.customer.isStaff));
+  if (unavailable.length) return res.status(400).json({ error: productStore.unavailableMessage(unavailable) });
   const customerId = req.customer ? req.customer.id : null;
   const { subtotal, discountAmount, discountBreakdown, total: itemsTotal, appliedTier } = await calculateDiscount(
     items,
