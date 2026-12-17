@@ -66,7 +66,22 @@
 <input type="radio" name="deliveryType" value="kurye"/> Kurye
 </label>
 </div>
-<input id="address" placeholder="Teslimat adresi (kurye seçtiyseniz)" class="border border-[#d3c3c0] rounded px-4 py-2.5 hidden"/>
+<!-- Kurye adresi: kurye firmasının panelindeki alanlarla aynı sırada alınır, yönetimde tek tıkla kopyalanır -->
+<div id="address-fields" class="hidden flex flex-col gap-3">
+<div class="grid grid-cols-2 gap-3">
+<input id="addr-il" value="İstanbul" readonly class="border border-[#d3c3c0] rounded px-4 py-2.5 bg-[#f5f3ef] text-[#827472]"/>
+<input id="addr-ilce" list="ilce-list" value="Esenyurt" placeholder="İlçe" maxlength="40" class="border border-[#d3c3c0] rounded px-4 py-2.5"/>
+<datalist id="ilce-list"><option value="Esenyurt"><option value="Beylikdüzü"><option value="Avcılar"><option value="Büyükçekmece"><option value="Küçükçekmece"><option value="Başakşehir"></datalist>
+</div>
+<input id="addr-mahalle" placeholder="Mahalle (örn. Turgut Özal)" maxlength="60" class="border border-[#d3c3c0] rounded px-4 py-2.5"/>
+<input id="addr-sokak" placeholder="Cadde / Sokak" maxlength="80" class="border border-[#d3c3c0] rounded px-4 py-2.5"/>
+<div class="grid grid-cols-3 gap-3">
+<input id="addr-bina" placeholder="Bina No" maxlength="15" class="border border-[#d3c3c0] rounded px-4 py-2.5 min-w-0"/>
+<input id="addr-kat" placeholder="Kat" maxlength="10" class="border border-[#d3c3c0] rounded px-4 py-2.5 min-w-0"/>
+<input id="addr-daire" placeholder="Daire" maxlength="10" class="border border-[#d3c3c0] rounded px-4 py-2.5 min-w-0"/>
+</div>
+<input id="addr-tarif" placeholder="Adres tarifi (opsiyonel, örn. site adı, blok)" maxlength="120" class="border border-[#d3c3c0] rounded px-4 py-2.5"/>
+</div>
 </div>
 </section>
 
@@ -280,16 +295,32 @@ fetch('/api/settings/public').then(r => r.json()).then(s => {
   renderSummary();
 }).catch(() => {});
 
+// Kurye firmasının zorunlu tuttuğu alanlar (kat opsiyonel, tarif opsiyonel)
+const REQUIRED_ADDRESS_FIELDS = ['addr-ilce', 'addr-mahalle', 'addr-sokak', 'addr-bina', 'addr-daire'];
+
 function applyAddressRequirement() {
-  const addressInput = document.getElementById('address');
+  const fields = document.getElementById('address-fields');
   const isKurye = document.querySelector('input[name="deliveryType"]:checked').value === 'kurye';
-  if (isKurye) {
-    addressInput.classList.remove('hidden');
-    addressInput.required = requireAddressSetting;
-  } else {
-    addressInput.classList.add('hidden');
-    addressInput.required = false;
-  }
+  fields.classList.toggle('hidden', !isKurye);
+  REQUIRED_ADDRESS_FIELDS.forEach(id => { document.getElementById(id).required = isKurye && requireAddressSetting; });
+}
+
+// Kurye seçiliyse adres alanlarını hem ayrı ayrı (kurye paneline kopyalamak için) hem tek satır olarak döner
+function collectAddress() {
+  if (document.querySelector('input[name="deliveryType"]:checked').value !== 'kurye') return { address: null, addressDetail: null };
+  const v = id => document.getElementById(id).value.trim();
+  const d = { il: 'İstanbul', ilce: v('addr-ilce'), mahalle: v('addr-mahalle'), sokak: v('addr-sokak'), binaNo: v('addr-bina'), kat: v('addr-kat'), daire: v('addr-daire'), tarif: v('addr-tarif') };
+  if (!d.mahalle && !d.sokak && !d.binaNo) return { address: null, addressDetail: null };
+  const parts = [
+    d.mahalle && `${d.mahalle} Mah.`,
+    d.sokak,
+    d.binaNo && `No: ${d.binaNo}`,
+    d.kat && `Kat: ${d.kat}`,
+    d.daire && `Daire: ${d.daire}`,
+    `${d.ilce}/${d.il}`,
+    d.tarif && `(${d.tarif})`,
+  ].filter(Boolean);
+  return { address: parts.join(', '), addressDetail: d };
 }
 
 document.querySelectorAll('input[name="deliveryType"]').forEach(radio => {
@@ -382,7 +413,7 @@ document.getElementById('checkout-form').addEventListener('submit', async (e) =>
     customerName: document.getElementById('customerName').value,
     phone: document.getElementById('phone').value,
     deliveryType: document.querySelector('input[name="deliveryType"]:checked').value,
-    address: document.getElementById('address').value || null,
+    ...collectAddress(),
     orderIntensity: document.querySelector('input[name="orderIntensity"]:checked').value,
     orderExtraShot: document.getElementById('order-extra-shot-check').checked,
     orderNote: document.getElementById('order-note-input').value.trim(),

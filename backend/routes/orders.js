@@ -11,7 +11,7 @@ const { requireOrderingOpen } = require('../utils/appConfig');
 
 // Yeni sipariş oluştur — "Mağazada Öde" akışı için (kart bilgisi gerekmez, ödeme alınmış gibi hazırlanır)
 router.post('/', requireOrderingOpen, customerAuth.attachCustomerIfPresent, async (req, res) => {
-  const { items, customerName, phone, deliveryType, address, orderIntensity, orderExtraShot, orderNote, useMonthlyTier } = req.body;
+  const { items, customerName, phone, deliveryType, address, addressDetail, orderIntensity, orderExtraShot, orderNote, useMonthlyTier } = req.body;
   if (!items || !items.length || !customerName || !phone || !deliveryType) {
     return res.status(400).json({ error: 'Eksik sipariş bilgisi' });
   }
@@ -29,7 +29,7 @@ router.post('/', requireOrderingOpen, customerAuth.attachCustomerIfPresent, asyn
   const total = Math.round((itemsTotal + extraShotSurcharge + deliveryFee) * 100) / 100;
 
   const order = await orderStore.createOrder({
-    items, customerName, phone, deliveryType, address, total, paymentMethod: 'store', orderIntensity, orderExtraShot, orderNote,
+    items, customerName, phone, deliveryType, address, addressDetail, total, paymentMethod: 'store', orderIntensity, orderExtraShot, orderNote,
   });
   order.customerId = customerId;
   if (deliveryFee > 0) order.deliveryFee = deliveryFee;
