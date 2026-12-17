@@ -86,7 +86,7 @@ app.get('/api/products', customerAuth.attachCustomerIfPresent, async (req, res) 
   const hiddenCats = (view.hiddenCategories || []).map((c) => c.toLowerCase());
   const visible = products.filter((p) => {
     if (hiddenCats.includes((p.subcategory || p.category || '').toLowerCase())) return false;
-    if (p.hiddenFor && p.hiddenFor[isStaff ? 'staff' : 'customer']) return false;
+    if (productStore.isHiddenFor(p, isStaff)) return false;
     return true;
   });
   const withPrices = visible.map((p) => withEffectivePrices(p, isStaff, isStaff ? currentSettings.staffDiscountByGroup : null));
@@ -128,8 +128,8 @@ app.get('/api/categories', customerAuth.attachCustomerIfPresent, async (req, res
 app.get('/api/products/:id', customerAuth.attachCustomerIfPresent, async (req, res) => {
   const products = await productStore.loadProducts();
   const product = products.find((p) => p.id === req.params.id);
-  if (!product) return res.status(404).json({ error: 'Ürün bulunamadı' });
   const isStaff = !!(req.customer && req.customer.isStaff);
+  if (!product || productStore.isHiddenFor(product, isStaff)) return res.status(404).json({ error: 'Ürün bulunamadı' });
   const currentSettings = isStaff ? await settings.loadSettings() : null;
   res.json(withEffectivePrices(product, isStaff, currentSettings && currentSettings.staffDiscountByGroup));
 });
