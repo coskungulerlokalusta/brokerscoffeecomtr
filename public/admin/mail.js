@@ -38,6 +38,7 @@
     { type: 'divider', icon: '➖', name: 'Çizgi', make: () => ({}) },
     { type: 'spacer', icon: '↕️', name: 'Boşluk', make: () => ({ h: 24 }) },
     { type: 'social', icon: '🔗', name: 'Sosyal medya', make: () => ({ instagram: '', tiktok: '', whatsapp: '' }) },
+    { type: 'html', icon: '🧩', name: 'HTML şablonu', make: () => ({ html: '', full: true }) },
   ];
   const meta = (t) => BLOCKS.find((b) => b.type === t) || { icon: '▫️', name: t };
   function label(b) {
@@ -52,6 +53,7 @@
       case 'coupon': return b.code;
       case 'spacer': return `${b.h || 24} px`;
       case 'social': return [b.instagram && 'Instagram', b.tiktok && 'TikTok', b.whatsapp && 'WhatsApp'].filter(Boolean).join(', ') || 'Bağlantı yok';
+      case 'html': return b.html ? `${b.full === false ? 'Bölüm' : 'Tam şablon'} · ${String(b.html).length.toLocaleString('tr-TR')} karakter` : 'HTML yapıştırılmadı';
       default: return '';
     }
   }
@@ -385,7 +387,7 @@
           <div class="ms-prev-bar"><div class="ms-seg"><button class="${S.device === 'desk' ? 'on' : ''}" data-a="device" data-k="desk">🖥 Bilgisayar</button><button class="${S.device === 'phone' ? 'on' : ''}" data-a="device" data-k="phone">📱 Telefon</button></div>
             <span class="ms-help">Önizlemede bir bölüme tıklayınca seçilir.</span></div>
           <div class="ms-prev-subj"><b id="ms-psubj"></b><small id="ms-ppre"></small></div>
-          <iframe class="ms-frame ${S.device === 'phone' ? 'phone' : ''}" id="ms-frame" title="E-posta önizlemesi"></iframe>
+          <iframe class="ms-frame ${S.device === 'phone' ? 'phone' : ''}" id="ms-frame" title="E-posta önizlemesi" sandbox="allow-same-origin"></iframe>
         </div>
       </div>`;
     refresh(true);
@@ -453,6 +455,10 @@
       case 'divider': h = F.color('color', 'Renk', '#e7e3da') + F.range('thick', 'Kalınlık', 1, 4, 1, 1, 'px') + F.range('width', 'Genişlik', 10, 100, 5, 100, '%') + SPACE(24); break;
       case 'spacer': h = F.range('h', 'Yükseklik', 8, 80, 4, 24, 'px'); break;
       case 'social': h = F.link('instagram', 'Instagram') + F.link('tiktok', 'TikTok') + F.link('whatsapp', 'WhatsApp (https://wa.me/90…)') + F.bgColor() + SPACE(24); break;
+      case 'html': h = `<div class="ms-f"><span>HTML kodu</span><textarea data-k="html" rows="16" spellcheck="false" placeholder="&lt;html&gt;… hazır şablonunu buraya yapıştır" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;white-space:pre">${esc(v('html'))}</textarea></div>`
+        + F.check('full', 'Kendi tasarımıyla gönder (Brokers logosu ve alt bilgisi eklenmez)', true)
+        + `<p class="ms-help">${v('full', true) ? 'Tam şablon açıkken bu e-postada yalnızca bu HTML gönderilir; listedeki diğer bölümler kullanılmaz. Kampanya e-postalarında “Abonelikten çık” bağlantısı ve ön yazı otomatik eklenir.' : 'HTML, Brokers logosu ile alt bilgi arasına diğer bölümlerin yanına yerleşir. Yalnızca gövde kısmını (&lt;table&gt;, &lt;div&gt;…) yapıştırman yeterli.'}</p>`
+        + '<p class="ms-help">Şablonun içinde {ad}, {adsoyad}, {puan}, {isyeri} yazarsan kişinin bilgisiyle dolar. Görsellerin https:// ile başlayan tam adreslerle olması gerekir. Güvenlik için &lt;script&gt; ve onclick gibi kodlar gönderilmeden çıkarılır.</p>'; break;
       default: break;
     }
     return `<h3>${meta(b.type).icon} ${meta(b.type).name}</h3>${h}<datalist id="ms-links">${['/', '/siparis.html', '/menu.html', '/club.html', '/club.html#firsatlar', '/loyalty.html', '/account.html', '/orders.html', '/register.html', '/subeler.html', '/contact.html'].map((u) => `<option value="${u}">`).join('')}</datalist>`;
@@ -773,7 +779,8 @@
       return;
     }
     const b = blk(); if (!b) return;
-    if (el.type === 'checkbox' && el.dataset.k) { b[el.dataset.k] = el.checked; return changed(false); }
+    // HTML şablonunda "tam şablon" seçimi açıklamayı değiştirdiği için panel yeniden çizilir
+    if (el.type === 'checkbox' && el.dataset.k) { b[el.dataset.k] = el.checked; return changed(b.type === 'html' && el.dataset.k === 'full'); }
     // görsel adresi elle değişince küçük resmi güncelle (yalnızca görsel alanında; diğer alanlarda odak bozulmasın)
     const box = el.closest('.ms-img'); const th = box && box.querySelector('.th');
     if (th) th.innerHTML = el.value ? `<img src="${esc(el.value)}" alt=""/>` : '🖼';

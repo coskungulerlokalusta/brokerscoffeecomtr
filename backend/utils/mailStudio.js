@@ -141,6 +141,9 @@ const BLOCKS = {
   divider: (b) => ({ color: color(b.color, '#e7e3da'), thick: int(b.thick, 1, 4, 1), width: int(b.width, 10, 100, 100), ...sec(b, 24) }),
   spacer: (b) => ({ h: int(b.h, 8, 80, 24) }),
   social: (b) => ({ instagram: url(b.instagram), tiktok: url(b.tiktok), whatsapp: url(b.whatsapp), ...sec(b, 24) }),
+  // Dışarıda hazırlanmış HTML şablonu yapıştırılır. full: kendi tasarımıyla gönderilir (diğer bloklar ve Brokers
+  // üst/alt bilgisi eklenmez; abonelikten çıkma, açılma takibi ve ön yazı yine eklenir), değilse bir bölüm olarak girer.
+  html: (b) => ({ html: str(b.html, 300000), full: bool(b.full, true) }),
 };
 
 function cleanBlock(b) {
@@ -179,8 +182,27 @@ const rich = (s, v) => esc(fill(s, v)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').re
 const abs = (u, o) => (!u ? '' : u.startsWith('/') ? o + u : /^https?:\/\//i.test(u) ? u : '');
 const tl = (n) => '₺' + Number(n || 0).toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
+// Yapıştırılan HTML için: değişkenler HTML'e kaçışla yazılır (kişi adı gibi değerler şablonu bozamasın),
+// <script> ve olay öznitelikleri atılır, http(s) bağlantıları tıklama takibinden geçirilir.
+function prepareRawHtml(src, c) {
+  let h = String(src || '')
+    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\{(ad|adsoyad|eposta|puan|site|isyeri)(?:\|([^{}]{0,80}))?\}/g, (_, k, d) => esc(c.vars[k] != null && String(c.vars[k]).trim() !== '' ? c.vars[k] : (d || '')));
+  if (c.link) h = h.replace(/\shref\s*=\s*(["'])(https?:\/\/[^"']+)\1/gi, (m, q, u) => ` href=${q}${esc(c.link(u.replace(/&amp;/g, '&')))}${q}`);
+  return h;
+}
+const htmlToText = (h) => String(h || '')
+  .replace(/<(head|style|script)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+  .replace(/<br\s*\/?>|<\/(p|div|tr|h[1-6]|li|table)>/gi, '\n')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/[ \t]+/g, ' ').split('\n').map((l) => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
 // ctx: { origin, vars, products: Map, link?, pixel?, unsub?, kind, mark? }
 function renderMail(t, c) {
+  const fullHtml = t.blocks.find((b) => b.type === 'html' && b.full && b.html.trim());
+  if (fullHtml) return renderRawMail(t, c, fullHtml);
   const th = { ...THEME_DEF, ...t.theme };
   const href = (u) => { const a = abs(fill(u, c.vars), c.origin); return a ? esc(c.link ? c.link(a) : a) : '#'; };
   const font = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
@@ -294,6 +316,13 @@ function renderMail(t, c) {
         if (ls.length) rows.push(row(b, `<div style="${font};font-size:14px">${ls.map(([n, u]) => `<a href="${href(u)}" style="color:#0d1b3d;font-weight:800;text-decoration:none;margin:0 10px">${n}</a>`).join('·')}</div>`, { align: 'center' }));
         break;
       }
+      case 'html': {
+        if (!b.html.trim()) break;
+        const inner = prepareRawHtml(b.html, c).replace(/^[\s\S]*<body[^>]*>|<\/body>[\s\S]*$/gi, '');
+        rows.push(`<tr><td style="padding:0">${inner}</td></tr>`);
+        text.push(htmlToText(inner));
+        break;
+      }
       default: break;
     }
     // düzenleyici önizlemesi: bloğa tıklayınca seçilsin diye satır işaretlenir (gönderilen e-postada yok)
@@ -316,6 +345,26 @@ ${rows.join('\n')}
     subject: fill(t.subject, c.vars),
     html,
     text: [...text.filter(Boolean), '', c.kind === 'marketing' && c.unsub ? `Abonelikten çık: ${c.unsub}` : ''].join('\n\n').trim(),
+  };
+}
+
+// Tam HTML şablonu: kendi tasarımıyla gönderilir. Ön yazı (preheader) gövdenin başına, abonelikten çıkma / bilgilendirme
+// notu ve açılma pikseli gövdenin sonuna eklenir; <html>/<body> yoksa sarmalanır.
+function renderRawMail(t, c, b) {
+  let html = prepareRawHtml(b.html, c);
+  if (!/<body[\s>]/i.test(html)) html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0">${html}</body></html>`;
+  const pre = fill(t.preheader, c.vars);
+  const foot = c.kind === 'marketing'
+    ? `Bu e-postayı kampanya bildirimlerine izin verdiğin için aldın.${c.unsub ? ` <a href="${esc(c.unsub)}" style="color:#7a7e89">Abonelikten çık</a>` : ''}`
+    : 'Bu e-posta Brokers Coffee üyeliğinle ilgili bilgilendirme amacıyla gönderildi.';
+  const footHtml = `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#7a7e89;text-align:center;padding:20px 16px">${foot}</div>`;
+  if (pre) html = html.replace(/<body([^>]*)>/i, `<body$1><div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(pre)}</div>`);
+  html = html.replace(/<\/body>/i, `${footHtml}${c.pixel ? `<img src="${esc(c.pixel)}" width="1" height="1" alt="" style="display:block;border:0">` : ''}</body>`);
+  if (c.mark) html = html.replace(/<body([^>]*)>/i, `<body$1 data-b="${esc(b.id)}">`);
+  return {
+    subject: fill(t.subject, c.vars),
+    html,
+    text: [htmlToText(html.replace(footHtml, '')), '', c.kind === 'marketing' && c.unsub ? `Abonelikten çık: ${c.unsub}` : ''].join('\n\n').trim(),
   };
 }
 
