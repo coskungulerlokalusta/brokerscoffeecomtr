@@ -146,7 +146,8 @@ async function cleanRule(b, cur) {
     name: String(v.name || '').trim().slice(0, 80),
     templateId: Number(v.templateId),
     trigger: M.TRIGGERS.includes(v.trigger) ? v.trigger : null,
-    audience: M.isAudience(v.audience) ? v.audience : 'all',
+    // Geçersiz/boş kitle artık sessizce "herkes"e dönmez: liste seçimi boşaltılınca e-posta tüm üyelere gitmesin
+    audience: v.audience === undefined ? 'all' : (M.isAudience(v.audience) ? v.audience : null),
     delayMin: Math.min(129600, Math.max(0, Math.round(Number(v.delayMin) || 0))),
     sendAt: v.sendAt ? Number(new Date(v.sendAt)) : null,
     quietHours: v.quietHours !== false,
@@ -157,6 +158,7 @@ async function cleanRule(b, cur) {
   };
   const err = (m) => { const e = new Error(m); e.status = 400; throw e; };
   if (!out.trigger) err('Ne zaman gideceğini seç');
+  if (!out.audience) err('Kime gideceğini seç');
   if (!out.name) err('Görevin adı boş olamaz');
   if (out.trigger === 'once' && !(out.sendAt > 0)) err('Tek seferlik gönderim için tarih ve saat seç');
   if (out.trigger !== 'once') out.sendAt = null;
@@ -167,8 +169,12 @@ async function cleanRule(b, cur) {
     out.quietHours = false; // saat zaten seçildi
     out.delayMin = 0;
   } else { out.days = []; out.atTime = ''; }
-  const lm = /^list:(\d+)$/.exec(out.audience);
-  if (lm && !(await M.q('SELECT id FROM mail_lists WHERE id = ?', [Number(lm[1])])).length) err('Kişi listesi bulunamadı');
+  const listIds = M.listIdsOf(out.audience);
+  if (listIds.length) {
+    const found = await M.q('SELECT id FROM mail_lists WHERE id IN (?)', [listIds]);
+    if (found.length !== listIds.length) err('Seçilen kişi listelerinden biri bulunamadı');
+    out.audience = 'list:' + listIds.join(',');
+  }
   const [t] = await M.q('SELECT id FROM mail_templates WHERE id = ?', [out.templateId]);
   if (!t) err('Şablon bulunamadı');
   return out;
@@ -271,7 +277,7 @@ admin.post('/lists/:id/remove', async (req, res) => {
 });
 admin.delete('/lists/:id', async (req, res) => {
   const id = idParam(req);
-  const used = await M.q('SELECT name FROM mail_rules WHERE audience = ?', ['list:' + id]);
+  const used = (await M.q("SELECT name, audience FROM mail_rules WHERE audience LIKE 'list:%'")).filter((r) => M.listIdsOf(r.audience).includes(id));
   if (used.length) return res.status(409).json({ error: `Bu liste şu görevlerde kullanılıyor: ${used.map((u) => u.name).join(', ')}. Önce görevleri sil ya da kitlesini değiştir.` });
   await M.q('DELETE FROM mail_list_members WHERE list_id = ?', [id]);
   await M.q('DELETE FROM mail_lists WHERE id = ?', [id]);

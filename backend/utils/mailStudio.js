@@ -92,10 +92,13 @@ function ensureMailSchema() {
         INDEX (contact_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
       // düzenli plan için sonradan eklenen sütunlar (eski kurulumlarda tablo zaten var)
-      const [cols] = await db.query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mail_rules'");
+      const [cols] = await db.query("SELECT COLUMN_NAME, CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mail_rules'");
       const have = new Set(cols.map((c) => c.COLUMN_NAME));
       if (!have.has('days')) await db.query('ALTER TABLE mail_rules ADD COLUMN days VARCHAR(20) NULL');
       if (!have.has('at_time')) await db.query('ALTER TABLE mail_rules ADD COLUMN at_time VARCHAR(5) NULL');
+      // birden fazla kişi listesi seçilebilsin diye ("list:3,7,12") kitle sütunu genişletildi
+      const aud = cols.find((c) => c.COLUMN_NAME === 'audience');
+      if (aud && Number(aud.CHARACTER_MAXIMUM_LENGTH) < 500) await db.query("ALTER TABLE mail_rules MODIFY audience VARCHAR(500) NOT NULL DEFAULT 'all'");
       const [ccols] = await db.query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mail_contacts'");
       if (!ccols.some((c) => c.COLUMN_NAME === 'company')) await db.query("ALTER TABLE mail_contacts ADD COLUMN company VARCHAR(120) NOT NULL DEFAULT ''");
     })().catch((err) => { schemaReady = null; throw err; });
@@ -170,8 +173,9 @@ function cleanTemplate(t) {
 
 const TRIGGERS = ['signup', 'order_delivered', 'inactive', 'once', 'schedule'];
 const AUDIENCES = ['all', 'customers', 'staff'];
-// kitle: üye grupları ya da "list:<id>" (Excel'den yüklenen kişi listesi)
-const isAudience = (a) => AUDIENCES.includes(a) || /^list:\d{1,9}$/.test(String(a));
+// kitle: üye grupları ya da "list:<id>[,<id>…]" (Excel'den yüklenen bir ya da birkaç kişi listesi)
+const isAudience = (a) => AUDIENCES.includes(a) || /^list:\d{1,9}(,\d{1,9}){0,49}$/.test(String(a));
+const listIdsOf = (a) => { const m = /^list:([\d,]+)$/.exec(String(a || '')); return m ? [...new Set(m[1].split(',').map(Number).filter((n) => n > 0))] : []; };
 
 /* ---------------- çizim ---------------- */
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -445,10 +449,11 @@ async function mailEvent(trigger, customerId, ref = '') {
 // Bir kitlenin üyeleri (kampanya şablonu yalnızca izin verenlere).
 // Kişi listesindekiler "k:<id>" kimliğiyle döner; abonelikten çıkanlar hariç.
 async function audienceList(audience, marketing) {
-  const m = /^list:(\d+)$/.exec(String(audience));
-  if (m) {
-    const rows = await q(`SELECT c.id, c.email, c.name FROM mail_list_members lm JOIN mail_contacts c ON c.id = lm.contact_id
-      WHERE lm.list_id = ? AND c.unsubscribed_at IS NULL`, [Number(m[1])]);
+  const ids = listIdsOf(audience);
+  if (ids.length) {
+    // aynı kişi birden fazla listedeyse bir kez gelir
+    const rows = await q(`SELECT DISTINCT c.id, c.email, c.name FROM mail_list_members lm JOIN mail_contacts c ON c.id = lm.contact_id
+      WHERE lm.list_id IN (?) AND c.unsubscribed_at IS NULL`, [ids]);
     return rows.filter((r) => validEmail(r.email)).map((r) => ({ id: 'k:' + r.id, email: r.email, name: r.name }));
   }
   const all = await customerAuth.loadCustomers();
@@ -618,5 +623,5 @@ const STARTERS = [
 
 module.exports = {
   ensureMailSchema, q, cleanTemplate, cleanBlock, renderMail, loadProducts, varsOf, quietShift, token, sign,
-  mailEvent, mailTick, audienceList, validEmail, origin, STARTERS, TRIGGERS, AUDIENCES, isAudience, B, planDue, istDay,
+  mailEvent, mailTick, audienceList, validEmail, origin, STARTERS, TRIGGERS, AUDIENCES, isAudience, listIdsOf, B, planDue, istDay,
 };
