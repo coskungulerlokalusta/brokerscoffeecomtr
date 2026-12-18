@@ -5,7 +5,7 @@ const customerAuth = require('../utils/customerAuth');
 const settings = require('../utils/settings');
 const orderNotify = require('../utils/orderNotify');
 const monthlyTiers = require('../utils/monthlyTiers');
-const { calculateDiscount } = require('../utils/discountCalc');
+const { calculateDiscount, CartError } = require('../utils/discountCalc');
 const productStore = require('../utils/productStore');
 const { requireOrderingOpen } = require('../utils/appConfig');
 
@@ -20,16 +20,22 @@ router.post('/', requireOrderingOpen, customerAuth.attachCustomerIfPresent, asyn
   const unavailable = await productStore.unavailableItems(items, isStaff);
   if (unavailable.length) return res.status(400).json({ error: productStore.unavailableMessage(unavailable) });
   const customerId = req.customer ? req.customer.id : null;
-  const { total: itemsTotal, discountAmount, discountBreakdown, subtotal, appliedTier } = await calculateDiscount(
-    items, isStaff, { customerId, useMonthlyTier }
-  );
+  let priced;
+  try {
+    priced = await calculateDiscount(items, isStaff, { customerId, useMonthlyTier });
+  } catch (err) {
+    if (err instanceof CartError) return res.status(400).json({ error: err.message });
+    console.error('Sepet fiyatlama hatası:', err.message);
+    return res.status(500).json({ error: 'Sipariş hesaplanamadı, tekrar dene.' });
+  }
+  const { total: itemsTotal, discountAmount, discountBreakdown, subtotal, appliedTier, items: pricedItems } = priced;
   const currentSettings = await settings.loadSettings();
   const extraShotSurcharge = orderExtraShot ? (currentSettings.extraShotPrice || 0) : 0;
   const deliveryFee = settings.calculateDeliveryFee(itemsTotal, deliveryType, currentSettings);
   const total = Math.round((itemsTotal + extraShotSurcharge + deliveryFee) * 100) / 100;
 
   const order = await orderStore.createOrder({
-    items, customerName, phone, deliveryType, address, addressDetail, total, paymentMethod: 'store', orderIntensity, orderExtraShot, orderNote,
+    items: pricedItems, customerName, phone, deliveryType, address, addressDetail, total, paymentMethod: 'store', orderIntensity, orderExtraShot, orderNote,
   });
   order.customerId = customerId;
   if (deliveryFee > 0) order.deliveryFee = deliveryFee;

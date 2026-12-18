@@ -9,7 +9,7 @@ const monthlyTiers = require('../utils/monthlyTiers');
 const multinet = require('../utils/multinet');
 const pluxee = require('../utils/pluxee');
 const crypto = require('crypto');
-const { calculateDiscount } = require('../utils/discountCalc');
+const { calculateDiscount, CartError } = require('../utils/discountCalc');
 const productStore = require('../utils/productStore');
 const { requireOrderingOpen } = require('../utils/appConfig');
 
@@ -21,8 +21,15 @@ router.post('/preview-discount', customerAuth.attachCustomerIfPresent, async (re
   const { items, useMonthlyTier } = req.body;
   if (!items || !items.length) return res.status(400).json({ error: 'Sepet boş' });
   const customerId = req.customer ? req.customer.id : null;
-  const result = await calculateDiscount(items, !!(req.customer && req.customer.isStaff), { customerId, useMonthlyTier });
-  res.json(result);
+  try {
+    // Dönen items/subtotal sunucu fiyatlarıdır; ödeme sayfası satır fiyatlarını ve toplamı bunlardan gösterir.
+    const result = await calculateDiscount(items, !!(req.customer && req.customer.isStaff), { customerId, useMonthlyTier });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof CartError) return res.status(400).json({ error: err.message });
+    console.error('preview-discount hatası:', err.message);
+    res.status(500).json({ error: 'Sepet hesaplanamadı, tekrar dene.' });
+  }
 });
 
 // Sipariş oluştur + Paynet ödemesi başlat (güvenli checkout token akışı)
@@ -41,17 +48,21 @@ router.post('/init', requireOrderingOpen, customerAuth.attachCustomerIfPresent, 
   const unavailable = await productStore.unavailableItems(items, !!(req.customer && req.customer.isStaff));
   if (unavailable.length) return res.status(400).json({ error: productStore.unavailableMessage(unavailable) });
   const customerId = req.customer ? req.customer.id : null;
-  const { subtotal, discountAmount, discountBreakdown, total: itemsTotal, appliedTier } = await calculateDiscount(
-    items,
-    !!(req.customer && req.customer.isStaff),
-    { customerId, useMonthlyTier }
-  );
+  let priced;
+  try {
+    priced = await calculateDiscount(items, !!(req.customer && req.customer.isStaff), { customerId, useMonthlyTier });
+  } catch (err) {
+    if (err instanceof CartError) return res.status(400).json({ error: err.message });
+    console.error('Sepet fiyatlama hatası:', err.message);
+    return res.status(500).json({ error: 'Sipariş hesaplanamadı, tekrar dene.' });
+  }
+  const { subtotal, discountAmount, discountBreakdown, total: itemsTotal, appliedTier, items: pricedItems } = priced;
   const currentSettings = await settings.loadSettings();
   const extraShotSurcharge = orderExtraShot ? (currentSettings.extraShotPrice || 0) : 0;
   const deliveryFee = settings.calculateDeliveryFee(itemsTotal, deliveryType, currentSettings);
   const total = Math.round((itemsTotal + extraShotSurcharge + deliveryFee) * 100) / 100;
 
-  const order = await orderStore.createOrder({ items, customerName, phone, deliveryType, address, addressDetail, total, orderIntensity, orderExtraShot, orderNote });
+  const order = await orderStore.createOrder({ items: pricedItems, customerName, phone, deliveryType, address, addressDetail, total, orderIntensity, orderExtraShot, orderNote });
   order.customerId = customerId;
   if (deliveryFee > 0) order.deliveryFee = deliveryFee;
   if (discountAmount > 0) {
@@ -137,17 +148,21 @@ router.post('/multinet/init', requireOrderingOpen, customerAuth.attachCustomerIf
   const unavailable = await productStore.unavailableItems(items, !!(req.customer && req.customer.isStaff));
   if (unavailable.length) return res.status(400).json({ error: productStore.unavailableMessage(unavailable) });
   const customerId = req.customer ? req.customer.id : null;
-  const { subtotal, discountAmount, discountBreakdown, total: itemsTotal, appliedTier } = await calculateDiscount(
-    items,
-    !!(req.customer && req.customer.isStaff),
-    { customerId, useMonthlyTier }
-  );
+  let priced;
+  try {
+    priced = await calculateDiscount(items, !!(req.customer && req.customer.isStaff), { customerId, useMonthlyTier });
+  } catch (err) {
+    if (err instanceof CartError) return res.status(400).json({ error: err.message });
+    console.error('Sepet fiyatlama hatası:', err.message);
+    return res.status(500).json({ error: 'Sipariş hesaplanamadı, tekrar dene.' });
+  }
+  const { subtotal, discountAmount, discountBreakdown, total: itemsTotal, appliedTier, items: pricedItems } = priced;
   const currentSettings = await settings.loadSettings();
   const extraShotSurcharge = orderExtraShot ? (currentSettings.extraShotPrice || 0) : 0;
   const deliveryFee = settings.calculateDeliveryFee(itemsTotal, deliveryType, currentSettings);
   const total = Math.round((itemsTotal + extraShotSurcharge + deliveryFee) * 100) / 100;
 
-  const order = await orderStore.createOrder({ items, customerName, phone, deliveryType, address, addressDetail, total, orderIntensity, orderExtraShot, orderNote, paymentMethod: 'multinet' });
+  const order = await orderStore.createOrder({ items: pricedItems, customerName, phone, deliveryType, address, addressDetail, total, orderIntensity, orderExtraShot, orderNote, paymentMethod: 'multinet' });
   order.customerId = customerId;
   if (deliveryFee > 0) order.deliveryFee = deliveryFee;
   if (discountAmount > 0) {
@@ -236,17 +251,21 @@ router.post('/pluxee/init', requireOrderingOpen, customerAuth.attachCustomerIfPr
   const unavailable = await productStore.unavailableItems(items, !!(req.customer && req.customer.isStaff));
   if (unavailable.length) return res.status(400).json({ error: productStore.unavailableMessage(unavailable) });
   const customerId = req.customer ? req.customer.id : null;
-  const { subtotal, discountAmount, discountBreakdown, total: itemsTotal, appliedTier } = await calculateDiscount(
-    items,
-    !!(req.customer && req.customer.isStaff),
-    { customerId, useMonthlyTier }
-  );
+  let priced;
+  try {
+    priced = await calculateDiscount(items, !!(req.customer && req.customer.isStaff), { customerId, useMonthlyTier });
+  } catch (err) {
+    if (err instanceof CartError) return res.status(400).json({ error: err.message });
+    console.error('Sepet fiyatlama hatası:', err.message);
+    return res.status(500).json({ error: 'Sipariş hesaplanamadı, tekrar dene.' });
+  }
+  const { subtotal, discountAmount, discountBreakdown, total: itemsTotal, appliedTier, items: pricedItems } = priced;
   const currentSettings = await settings.loadSettings();
   const extraShotSurcharge = orderExtraShot ? (currentSettings.extraShotPrice || 0) : 0;
   const deliveryFee = settings.calculateDeliveryFee(itemsTotal, deliveryType, currentSettings);
   const total = Math.round((itemsTotal + extraShotSurcharge + deliveryFee) * 100) / 100;
 
-  const order = await orderStore.createOrder({ items, customerName, phone, deliveryType, address, addressDetail, total, orderIntensity, orderExtraShot, orderNote, paymentMethod: 'pluxee' });
+  const order = await orderStore.createOrder({ items: pricedItems, customerName, phone, deliveryType, address, addressDetail, total, orderIntensity, orderExtraShot, orderNote, paymentMethod: 'pluxee' });
   order.customerId = customerId;
   if (deliveryFee > 0) order.deliveryFee = deliveryFee;
   if (discountAmount > 0) {

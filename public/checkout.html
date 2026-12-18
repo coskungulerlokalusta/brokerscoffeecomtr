@@ -168,12 +168,21 @@ async function refreshDiscountPreview() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        items: getCart().map(i => ({ productId: i.productId, price: i.price, qty: i.qty })),
+        // Fiyat gönderilmez: sunucu ürün kaydından hesaplar
+        items: getCart().map(i => ({ productId: i.productId, name: i.name, size: i.size, extraShot: i.extraShot, qty: i.qty })),
         useMonthlyTier: useTier,
       }),
     });
+    const errorMsg = document.getElementById('error-msg');
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data.error) { errorMsg.textContent = data.error; errorMsg.classList.remove('hidden'); }
+      return;
+    }
     if (res.ok) {
       discountPreview = await res.json();
+      errorMsg.classList.add('hidden');
+      syncCartPrices(discountPreview.items);
       const banner = document.getElementById('monthly-tier-banner');
       if (discountPreview.appliedTier) {
         document.getElementById('monthly-tier-text').textContent = `🎉 Bu ay ₺${discountPreview.appliedTier.threshold}+ harcadın, ₺${discountPreview.appliedTier.discount} indirim kazandın!`;
@@ -184,6 +193,19 @@ async function refreshDiscountPreview() {
       renderSummary();
     }
   } catch (e) {}
+}
+
+// Sepetteki eski/kurcalanmış fiyatları sunucunun hesapladığı birim fiyatlarla günceller
+function syncCartPrices(serverItems) {
+  if (!Array.isArray(serverItems)) return;
+  const cart = getCart();
+  if (serverItems.length !== cart.length) return;
+  let changed = false;
+  cart.forEach((c, idx) => {
+    const p = serverItems[idx] && serverItems[idx].price;
+    if (typeof p === 'number' && c.price !== p) { c.price = p; changed = true; }
+  });
+  if (changed) saveCart(cart);
 }
 
 function calcDeliveryFeeForTotal(itemsTotal) {
@@ -203,7 +225,7 @@ function nextDeliveryFeeTier(itemsTotal) {
 
 function renderSummary() {
   const items = getCart();
-  const subtotal = cartTotal();
+  const subtotal = discountPreview ? discountPreview.subtotal : cartTotal();
   const discountAmount = discountPreview ? discountPreview.discountAmount : 0;
   const extraShotOn = document.getElementById('order-extra-shot-check').checked;
   const extraShotTotal = extraShotOn ? orderExtraShotPrice : 0;

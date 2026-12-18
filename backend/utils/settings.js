@@ -83,10 +83,20 @@ async function updateSettings(partial) {
   return updated;
 }
 
-// Kurye siparişi eşiğin altındaysa kargo ücreti ekler, üstündeyse ücretsizdir.
+// Kurye ücreti: yönetimden girilen kademeler (deliveryFeeTiers) varsa ödeme sayfasıyla aynı kuralla
+// (ulaşılan en yüksek eşiğin ücreti) hesaplanır; yoksa eski tek eşik/ücret ayarı kullanılır.
 // Gel Al siparişlerinde her zaman 0 döner.
 function calculateDeliveryFee(itemsTotal, deliveryType, currentSettings) {
   if (deliveryType !== 'kurye') return 0;
+  const tiers = Array.isArray(currentSettings.deliveryFeeTiers) ? currentSettings.deliveryFeeTiers : [];
+  if (tiers.length) {
+    const sorted = [...tiers].sort((a, b) => Number(a.threshold) - Number(b.threshold));
+    let fee = Number(sorted[0].fee) || 0;
+    for (const t of sorted) {
+      if (itemsTotal >= Number(t.threshold)) fee = Number(t.fee) || 0;
+    }
+    return fee;
+  }
   const threshold = currentSettings.deliveryFeeThreshold ?? 750;
   const fee = currentSettings.deliveryFee ?? 150;
   return itemsTotal >= threshold ? 0 : fee;
