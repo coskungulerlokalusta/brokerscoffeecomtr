@@ -74,9 +74,12 @@
     return DAYS.filter(([k]) => d.includes(k)).map(([, l]) => l).join(', ');
   }
   // kitle adı: üye grubu ya da kişi listesi
+  // "list:3,7,12" → [3, 7, 12]
+  const listIdsOf = (a) => { const m = /^list:([\d,]+)$/.exec(a || ''); return m ? m[1].split(',').map(Number).filter((n) => n > 0) : []; };
   function audName(a) {
-    const m = /^list:(\d+)$/.exec(a || '');
-    if (m) { const l = ((S.home && S.home.lists) || []).find((x) => x.id === Number(m[1])); return l ? `📋 ${l.name}` : '📋 Silinmiş liste'; }
+    const ids = listIdsOf(a);
+    if (ids.length > 1) return `📋 ${ids.length} liste`;
+    if (ids.length) { const l = ((S.home && S.home.lists) || []).find((x) => x.id === ids[0]); return l ? `📋 ${l.name}` : '📋 Silinmiş liste'; }
     const x = AUDIENCES.find((y) => y[0] === a) || AUDIENCES[0]; return `${x[1]} ${x[2]}`;
   }
   const trig = (k) => TRIGGERS.find((t) => t.key === k) || TRIGGERS[0];
@@ -547,7 +550,9 @@
     if (!f.atTime) f.atTime = '10:00';
     const hasAud = () => f.trigger === 'once' || f.trigger === 'schedule';
     const audPicker = () => `<div class="ms-f"><span>Kime?</span><div class="ms-seg">${AUDIENCES.map(([k, ic, n]) => `<button data-ra="${k}" class="${f.audience === k ? 'on' : ''}" ${fired ? 'disabled' : ''}>${ic} ${n}</button>`).join('')}</div>
-      ${(d.lists || []).length ? `<div class="ms-seg" style="margin-top:6px">${d.lists.map((l) => `<button data-ra="list:${l.id}" class="${f.audience === 'list:' + l.id ? 'on' : ''}" ${fired ? 'disabled' : ''}>📋 ${esc(l.name)} <small>(${l.active})</small></button>`).join('')}</div>` : '<small class="ms-help">Excel listesine göndermek için önce “📋 Kişi listeleri” sekmesinden liste yükle.</small>'}
+      ${(d.lists || []).length ? `<div class="ms-seg" style="margin-top:6px">${d.lists.map((l) => `<button data-rl="${l.id}" class="${listIdsOf(f.audience).includes(l.id) ? 'on' : ''}" ${fired ? 'disabled' : ''}>${listIdsOf(f.audience).includes(l.id) ? '☑' : '☐'} ${esc(l.name)} <small>(${l.active})</small></button>`).join('')}</div>
+        <div class="ms-row" style="margin-top:6px;gap:8px"><button class="ms-btn sm ghost" data-rlall="1" ${fired ? 'disabled' : ''}>☑ Tüm listeleri seç</button>${listIdsOf(f.audience).length ? `<button class="ms-btn sm ghost" data-rlall="0" ${fired ? 'disabled' : ''}>Seçimi temizle</button>` : ''}<small class="ms-help">Birden fazla liste seçebilirsin; aynı kişi birkaç listede olsa da bir kez alır.</small></div>` : '<small class="ms-help">Excel listesine göndermek için önce “📋 Kişi listeleri” sekmesinden liste yükle.</small>'}
+      ${!f.audience ? '<div class="ms-aud"><b style="color:#b42318">Kime gideceğini seç: bir grup ya da en az bir liste.</b></div>' : ''}
       ${aud ? `<div class="ms-aud"><b>≈ ${aud.count.toLocaleString('tr-TR')} kişi</b>${tplOf() && tplOf().kind === 'marketing' && aud.total > aud.count ? `<small class="ms-help"> · ${aud.total - aud.count} kişi kampanya izni vermediği için alamaz</small>` : ''}</div>` : ''}</div>`;
     let custom = !hasAud() && !(f.trigger === 'inactive' ? IDLE : DELAYS).some(([m]) => m === f.delayMin);
     let ab = !!f.subjectB; let aud = null; const fired = !!(rule && rule.firedAt);
@@ -557,8 +562,8 @@
     const local = (ms) => { if (!ms) return ''; const x = new Date(ms); const p = (n) => String(n).padStart(2, '0'); return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}T${p(x.getHours())}:${p(x.getMinutes())}`; };
     async function loadAud() {
       aud = null;
-      if (!hasAud() || !tplOf()) return draw();
-      try { aud = await api(`/api/admin/mail/audience?audience=${f.audience}&kind=${tplOf().kind}`); } catch { aud = null; }
+      if (!hasAud() || !tplOf() || !f.audience) return draw();
+      try { aud = await api(`/api/admin/mail/audience?audience=${encodeURIComponent(f.audience)}&kind=${tplOf().kind}`); } catch { aud = null; }
       draw();
     }
     function draw() {
@@ -598,6 +603,14 @@
       if (t.dataset.rnow) { f.sendAt = Date.now(); f.quietHours = false; return draw(); }
       if (t.dataset.rt) { f.trigger = t.dataset.rt; custom = false; if (f.trigger === 'inactive' && f.delayMin < 10080) f.delayMin = 20160; if (f.trigger === 'once' && !f.sendAt) f.sendAt = tomorrow.getTime(); return loadAud(); }
       if (t.dataset.ra) { f.audience = t.dataset.ra; return loadAud(); }
+      // kişi listeleri çoklu seçilir: tıklanan liste eklenir/çıkarılır; grup (Herkes/Müşteriler/Personel) seçiliyken ilk liste onun yerine geçer
+      if (t.dataset.rl) {
+        const id = Number(t.dataset.rl); const ids = listIdsOf(f.audience);
+        const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+        f.audience = next.length ? 'list:' + next.join(',') : '';
+        return loadAud();
+      }
+      if (t.dataset.rlall) { f.audience = t.dataset.rlall === '1' ? 'list:' + (d.lists || []).map((l) => l.id).join(',') : ''; return loadAud(); }
       if (t.dataset.rd) { if (t.dataset.rd === 'custom') custom = true; else { custom = false; f.delayMin = Number(t.dataset.rd); } return draw(); }
       if (t.dataset.rx === 'close') return m.remove();
       if (t.dataset.rx === 'save') {
