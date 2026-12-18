@@ -580,6 +580,14 @@ const STARTERS = [
     B('hero', { title: '{isyeri|Komşularımız} çalışanlarına bugün çay ücretsiz! ☕', text: 'Torium AVM\'deki komşularımıza Brokers Coffee\'den küçük bir ikram.' }),
     B('text', { text: 'Merhaba **{isyeri|komşumuz}** ekibi,\n\nBugün **{isyeri|mağazanızın}** tüm çalışanlarına çayımız bizden. Mola verdiğinizde Brokers Coffee\'ye uğrayın, çalıştığınız yeri söylemeniz yeterli.\n\nAfiyet olsun, iyi çalışmalar dileriz!', align: 'center' }),
     B('button', { text: 'Menüye göz at', url: '/menu.html' })] }) },
+  { key: 'avmpersonel', icon: '🍮', desc: 'Torium AVM çalışanlarına özel: dilediğin tatlı + çay 145 TL (Excel listesi)', trigger: 'once', tpl: () => T({ name: 'AVM çalışanlarına tatlı + çay 145 TL', subject: '{isyeri|Torium AVM} çalışanlarına özel: tatlı + çay 145 TL ☕', preheader: 'Torium AVM çalışanlarına özel kampanya, Brokers Coffee 1. Kat\'ta seni bekliyor.', kind: 'marketing', blocks: [
+    B('image', { url: '/mail/avm-personel-145tl.jpg', alt: 'Torium AVM çalışanlarına özel: dilediğin tatlı + çay sadece 145 TL', link: '/menu.html', edge: true, pt: 0 }),
+    B('text', { text: 'Merhaba {ad|komşumuz},\n\nBu kampanyayı iş yerinizdeki **WhatsApp gruplarında** çalışma arkadaşlarınızla paylaşmanızı rica ediyoruz. Böylece tüm ekibiniz bu fırsattan yararlanabilir. 🙏\n\nAynı çatı altında çalışıyoruz, yoğun bir günün ortasında kısa bir molayı hepimiz hak ediyoruz. Bu yüzden Torium AVM çalışanlarına özel bir kampanya hazırladık:', pt: 28 }),
+    B('heading', { text: 'Dilediğin sütlü tatlıyı seç, yanında çayın da olsun: sadece 145 TL!', size: 'md', align: 'center', pt: 18 }),
+    B('text', { text: 'Sütlaç, kazandibi, profiterol ya da kakaolu puding… Hangisi canın çekerse.\n\nMola saatinde, mesai çıkışında, dilediğin zaman gel. Seni Brokers Coffee\'de, **1. Kat**\'ta bekliyoruz.\n\nSevgiyle,\nBrokers Coffee ekibi' }),
+    B('button', { text: 'WhatsApp\'ta paylaş', url: 'https://wa.me/?text=Torium%20AVM%20%C3%A7al%C4%B1%C5%9Fanlar%C4%B1na%20%C3%B6zel%3A%20Brokers%20Coffee%27de%20diledi%C4%9Fin%20s%C3%BCtl%C3%BC%20tatl%C4%B1%20%2B%20%C3%A7ay%20sadece%20145%20TL%21%201.%20Kat%20%E2%98%95', color: '#25D366', fg: '#ffffff' }),
+    B('button', { text: 'Menüye göz at', url: '/menu.html', style: 'outline', size: 'sm', pt: 12 }),
+    B('text', { text: 'Torium AVM, 1. Kat · Esenyurt · Her gün 10:30 – 21:30', align: 'center', size: 'sm', color: '#7a7e89', pt: 24 })] }) },
   { key: 'welcome', icon: '🎉', desc: 'Yeni üyeye ilk merhaba', trigger: 'signup', tpl: () => T({ name: 'Hoş geldin', subject: 'Brokers ailesine hoş geldin {ad} ☕', preheader: 'Her siparişte puan kazanmaya hemen başla', kind: 'info', blocks: [
     B('hero', { title: 'Hoş geldin, {ad}!', text: 'Artık Brokers Coffee üyesisin. Her siparişte puan kazan, puanlarını ödüllere çevir.' }),
     B('text', { text: 'Siparişini uygulamadan ver, **sıra beklemeden** al. Brokers Club\'daki fırsatları ve sadakat ödüllerini kaçırma.' }),
